@@ -2,19 +2,18 @@ import React, { useEffect, useState } from "react";
 import "./Rover.scss";
 
 import { observer } from "mobx-react";
-import { useRoverStore } from "../../../Stores/roverStore/roverContext"
-import { Button, notification, Modal } from 'antd';
+import { useRoverStore } from "../../../Stores/roverStore/roverContext";
+import { recordsFromSummary } from "../../../Stores/roverStore/summary.mjs";
+import { App, Button, Modal } from 'antd';
 
 export const Rover = observer(() => {
     const roverStore = useRoverStore();
+    const { notification } = App.useApp();
 
     useEffect(() => {
         roverStore.takeFromLocalStorage();
         roverStore.updateFullTable();
-        return () => {
-
-        }
-    }, []);
+    }, [roverStore]);
 
     const [isHistoryModalVisible, setIsHistoryModalVisible] = useState(false);
     const [isStartModalVisible, setIsStartModalVisible] = useState(false);
@@ -36,40 +35,19 @@ export const Rover = observer(() => {
     };
 
     const handleStartModalOk = () => {
-        if (confirm('Внести новые данные?\nЭто приведет к полной очистке уществующий информации без возможности восстановления!')){
-            roverStore.clearData();
-            let jindex = 0;
-            for (let el of roverStore.temp_table){
-                let amount = el[0];
-                let days = el[1];
-                let parts = [];
-                let one_part = (days - days % amount) / amount;
-                for (let index in el){
-                    if (index > 1 && el[index] > 0){
-                        for (let k = 0; k < el[index]; k++){
-                            parts.push({
-                                value: one_part,
-                                index: index
-                            });
-                        }
-                    }
-                }
-                if (days - (amount * one_part) > 0){
-                    parts[parts.length - 1].value = one_part + (days - (amount * one_part));
-                }
-                for (let part of parts){
-                    roverStore.addItemSilent({
-                        gender: jindex % 2,
-                        type: jindex - (jindex % 2),
-                        age: part.index - 2,
-                        value: part.value
-                    })
-                }
-                jindex++;
-            }
-            roverStore.seveToLocalStorage();
-            roverStore.takeFromLocalStorage();
+        let records;
+        try {
+            records = recordsFromSummary(roverStore.temp_table);
+        } catch (error) {
+            notification.error({ title: 'Проверьте начальные данные', description: error.message });
+            return;
+        }
+        if (!confirm('Внести новые данные?\nСуществующие записи будут заменены без возможности восстановления.')) return;
+        try {
+            roverStore.replaceData(records);
             setIsStartModalVisible(false);
+        } catch {
+            notification.error({ title: 'Не удалось сохранить данные', description: 'Предыдущий отчёт не был заменён.' });
         }
     };
 
@@ -120,24 +98,25 @@ export const Rover = observer(() => {
         if (e.currentTarget.id && !Number.isNaN(parseInt(e.currentTarget.id))) {
             let id = parseInt(e.currentTarget.id);
             roverStore.cancelAdd(id);
-            notification.close(id)
+            notification.destroy(id)
         }
     }
 
     const add = (e) => {
         e.preventDefault();
         let item = {
-            value: e.target.count.value,
+            value: Number(new FormData(e.currentTarget).get("count")),
             gender: roverStore.gender,
             age: roverStore.age,
             type: roverStore.type
         }
+        if (!Number.isSafeInteger(item.value) || item.value <= 0) return;
         let index = roverStore.addItem(item);
         if (index > -1) {
             e.target.reset();
             notification.open({
                 key: index,
-                message: 'Добавлено',
+                title: 'Добавлено',
                 description: <div>Пол: {dictionary.gender[item.gender]}<br />
                     Причина: {dictionary.type[item.type]}<br />
                     Возраст: {dictionary.age[item.age]}</div>,
@@ -147,7 +126,7 @@ export const Rover = observer(() => {
                     background: '#28a745',
                     color: '#FFFFFF'
                 },
-                btn: (
+                actions: (
                     <Button type="primary" size="small" id={index} onClick={cancelAdd}>
                         Отменить добавление
                     </Button>
@@ -184,7 +163,7 @@ export const Rover = observer(() => {
         if (confirm('Очистить таблицу?\nДанные невозможно будет восстановить!')) {
             roverStore.clearData();
             notification.open({
-                message: 'Таблица очищена',
+                title: 'Таблица очищена',
                 duration: 2
             });
         }
@@ -226,8 +205,8 @@ export const Rover = observer(() => {
             <div>
                 <h3>Кол-во дней</h3>
                 <form onSubmit={add}>
-                    <input type="number" required={true} name="count" />
-                    <input type="submit" value="Добавить" className="ant-btn ant-btn-primary ant-btn-success" />
+                    <input type="number" min="1" step="1" required={true} name="count" />
+                    <Button type="primary" htmlType="submit">Добавить</Button>
                 </form>
             </div>
             <div>
@@ -312,19 +291,19 @@ export const Rover = observer(() => {
             </div>
             <div className="flex-buttons">
                 <div>
-                    <button onClick={clearData} className="ant-btn ant-btn-primary ant-btn-dangerous">Очистить таблицу</button>
+                    <Button onClick={clearData} type="primary" danger>Очистить таблицу</Button>
                 </div>
                 <div>
-                    <button onClick={showHistoryModal} className="ant-btn ant-btn-primary ant-btn-info">Открыть историю</button>
+                    <Button onClick={showHistoryModal} type="primary">Открыть историю</Button>
                 </div>
                 <div>
-                    <button onClick={showStartModal} className="ant-btn ant-btn-primary ant-btn-info">Ввести начальные данные</button>
+                    <Button onClick={showStartModal} type="primary">Ввести начальные данные</Button>
                 </div>
             </div>
             <Modal 
                 title="История больничных" 
                 key="modal_history"
-                visible={isHistoryModalVisible} 
+                open={isHistoryModalVisible}
                 style={{ top: 20 }}
                 onCancel={handleHistoryModalCancel}
                 footer={[
@@ -341,14 +320,14 @@ export const Rover = observer(() => {
                         <div>Возраст: {dictionary.age[element.age]}</div>
                         <div>Кол-во дней: {element.value}</div>
                         <div className="buttons">
-                            <button onClick={cancelAddConfirm} id={index} className="ant-btn ant-btn-primary ant-btn-dangerous">Удалить</button>
+                            <Button onClick={cancelAddConfirm} id={index} type="primary" danger>Удалить</Button>
                         </div>
                     </div>
                 }).reverse()}
             </Modal>
             <Modal 
                 title="Внести начальные данные" 
-                visible={isStartModalVisible} 
+                open={isStartModalVisible}
                 key="modal_start"
                 onCancel={handleStartModalCancel}
                 style={{ top: 20 }}

@@ -15,14 +15,15 @@ export function roverstore() {
         return -1;
       }
     },
-    addItemSilent(item){
-      this.data.push(item);
-      this.seveToLocalStorage();
-      this.updateCell(item);
-      return this.data.length - 1;
+    replaceData(data) {
+      // Write the complete validated report before changing in-memory state.
+      window.localStorage.setItem('data', JSON.stringify(data));
+      this.data = data;
+      this.updateFullTable();
     },
     cancelAdd(index){
-      let fix_table_data = this.data[index];
+      const fix_table_data = this.data[index];
+      if (!Number.isInteger(index) || !fix_table_data) return;
       this.updateCellDec(fix_table_data);
       this.data.splice(index, 1);
       this.seveToLocalStorage();
@@ -65,7 +66,7 @@ export function roverstore() {
     takeFromLocalStorage(){
       let data;
       try{
-        data = JSON.parse(window.localStorage.getItem('data', JSON.stringify(this.data)))
+        data = JSON.parse(window.localStorage.getItem('data'))
       } catch {
         this.data = [];
       }
@@ -96,7 +97,6 @@ export function roverstore() {
       age = parseInt(age);
       gender = parseInt(gender);
       value = parseInt(value);
-      console.log(type, gender, age, value);
       this.table[type + gender][0]++;
       this.table[type + gender][1] += value;
       this.table[type + gender][age + 2]++;
@@ -107,7 +107,6 @@ export function roverstore() {
       age = parseInt(age);
       gender = parseInt(gender);
       value = parseInt(value);
-      console.log(type, gender, age, value);
       this.table[type + gender][0]--;
       this.table[type + gender][1] -= value;
       this.table[type + gender][age + 2]--;
